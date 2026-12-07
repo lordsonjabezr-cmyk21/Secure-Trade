@@ -26,6 +26,8 @@ import com.securetrade.order.domain.OrderStatusHistory;
 import com.securetrade.order.domain.OrderType;
 import com.securetrade.order.repository.OrderRepository;
 import com.securetrade.order.repository.OrderStatusHistoryRepository;
+import com.securetrade.trade.domain.MatchingJob;
+import com.securetrade.trade.repository.MatchingJobRepository;
 import com.securetrade.wallet.repository.WalletRepository;
 import com.securetrade.wallet.service.WalletService;
 import org.springframework.data.domain.Page;
@@ -49,6 +51,7 @@ public class OrderService {
 
     private final OrderRepository orderRepository;
     private final OrderStatusHistoryRepository orderStatusHistoryRepository;
+    private final MatchingJobRepository matchingJobRepository;
     private final AssetService assetService;
     private final WalletService walletService;
     private final WalletRepository walletRepository;
@@ -60,6 +63,7 @@ public class OrderService {
     public OrderService(
             OrderRepository orderRepository,
             OrderStatusHistoryRepository orderStatusHistoryRepository,
+            MatchingJobRepository matchingJobRepository,
             AssetService assetService,
             WalletService walletService,
             WalletRepository walletRepository,
@@ -70,6 +74,7 @@ public class OrderService {
     ) {
         this.orderRepository = orderRepository;
         this.orderStatusHistoryRepository = orderStatusHistoryRepository;
+        this.matchingJobRepository = matchingJobRepository;
         this.assetService = assetService;
         this.walletService = walletService;
         this.walletRepository = walletRepository;
@@ -183,6 +188,7 @@ public class OrderService {
         orderStatusHistoryRepository.saveAndFlush(
                 new OrderStatusHistory(savedOrder, OrderStatus.PENDING, OrderStatus.OPEN, "Reservation confirmed")
         );
+        matchingJobRepository.saveAndFlush(new MatchingJob(savedOrder, asset));
 
         return new OrderSubmissionResult(OrderResponse.from(savedOrder), false);
     }

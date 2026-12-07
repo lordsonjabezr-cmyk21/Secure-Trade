@@ -21,6 +21,8 @@ import com.securetrade.order.domain.OrderStatusHistory;
 import com.securetrade.order.domain.OrderType;
 import com.securetrade.order.repository.OrderRepository;
 import com.securetrade.order.repository.OrderStatusHistoryRepository;
+import com.securetrade.trade.domain.MatchingJob;
+import com.securetrade.trade.repository.MatchingJobRepository;
 import com.securetrade.wallet.domain.Wallet;
 import com.securetrade.wallet.repository.WalletRepository;
 import com.securetrade.wallet.service.WalletService;
@@ -47,6 +49,7 @@ class OrderServiceTests {
 
     private OrderRepository orderRepository;
     private OrderStatusHistoryRepository historyRepository;
+    private MatchingJobRepository matchingJobRepository;
     private AssetService assetService;
     private WalletService walletService;
     private WalletRepository walletRepository;
@@ -62,6 +65,7 @@ class OrderServiceTests {
     void setUp() {
         orderRepository = mock(OrderRepository.class);
         historyRepository = mock(OrderStatusHistoryRepository.class);
+        matchingJobRepository = mock(MatchingJobRepository.class);
         assetService = mock(AssetService.class);
         walletService = mock(WalletService.class);
         walletRepository = mock(WalletRepository.class);
@@ -72,6 +76,7 @@ class OrderServiceTests {
         orderService = new OrderService(
                 orderRepository,
                 historyRepository,
+                matchingJobRepository,
                 assetService,
                 walletService,
                 walletRepository,
@@ -128,6 +133,7 @@ class OrderServiceTests {
                 eq(ORDER_ID.toString()),
                 anyString()
         );
+        verify(matchingJobRepository).saveAndFlush(any(MatchingJob.class));
         verify(historyRepository, times(2)).saveAndFlush(any(OrderStatusHistory.class));
     }
 
@@ -224,6 +230,7 @@ class OrderServiceTests {
         assertTrue(replay.idempotentReplay());
         assertEquals(ORDER_ID, replay.order().id());
         verify(walletService, never()).reserveFunds(any(), any(), any(), any(), any(), any());
+        verify(matchingJobRepository, never()).saveAndFlush(any());
 
         PlaceOrderRequest mismatchedReq = new PlaceOrderRequest(
                 "AAPL", OrderSide.BUY, OrderType.LIMIT,

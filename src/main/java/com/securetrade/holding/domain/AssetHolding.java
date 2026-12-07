@@ -122,6 +122,21 @@ public class AssetHolding {
         return quantity;
     }
 
+    public BigDecimal debitReserved(BigDecimal rawQuantity) {
+        BigDecimal quantity = normalizeQuantityForStorage(rawQuantity);
+        if (this.reservedQuantity.compareTo(quantity) < 0) {
+            throw new InsufficientFundsException("Insufficient reserved asset holdings for settlement debit");
+        }
+        BigDecimal previousTotal = getTotalQuantity();
+        this.reservedQuantity = this.reservedQuantity.subtract(quantity)
+                .setScale(QUANTITY_SCALE, RoundingMode.UNNECESSARY);
+        verifyInvariants();
+        if (previousTotal.subtract(getTotalQuantity()).compareTo(quantity) != 0) {
+            throw new IllegalStateException("Asset holding settlement debit invariant check failed");
+        }
+        return quantity;
+    }
+
     public BigDecimal getTotalQuantity() {
         return availableQuantity.add(reservedQuantity).setScale(QUANTITY_SCALE, RoundingMode.UNNECESSARY);
     }

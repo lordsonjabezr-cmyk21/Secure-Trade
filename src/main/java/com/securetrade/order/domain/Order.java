@@ -29,6 +29,9 @@ public class Order {
     public record ReservationRelease(BigDecimal quoteAmount, BigDecimal assetQuantity) {
     }
 
+    public record BuyFillAdjustment(BigDecimal actualBuyerFee, BigDecimal excessQuoteReleased) {
+    }
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
@@ -73,6 +76,12 @@ public class Order {
 
     @Column(name = "reserved_asset_quantity", nullable = false, precision = 20, scale = 8)
     private BigDecimal reservedAssetQuantity = AssetHolding.ZERO;
+
+    @Column(name = "cumulative_quote_amount", nullable = false, precision = 20, scale = 4)
+    private BigDecimal cumulativeQuoteAmount = MoneyUtils.ZERO;
+
+    @Column(name = "cumulative_fee_amount", nullable = false, precision = 20, scale = 4)
+    private BigDecimal cumulativeFeeAmount = MoneyUtils.ZERO;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -263,6 +272,135 @@ public class Order {
         return new ReservationRelease(quoteToRelease, assetToRelease);
     }
 
+    public BuyFillAdjustment applyBuyFill(
+            BigDecimal execQty,
+            BigDecimal quoteAmount,
+            BigDecimal requestedBuyerFee,
+            int feeBps,
+            int quoteScale
+    ) {
+        if (this.side != OrderSide.BUY) {
+            throw new InvalidOrderStateException("applyBuyFill called on non-BUY order");
+        }
+        if (!isCancellable()) {
+            throw new InvalidOrderStateException("Order cannot be filled in status " + this.status);
+        }
+        BigDecimal normalizedQty = AssetHolding.normalizeQuantityForStorage(execQty);
+        if (normalizedQty.compareTo(getRemainingQuantity()) > 0) {
+            throw new InvalidAmountException("Executed quantity exceeds remaining order quantity");
+        }
+        BigDecimal normalizedQuote = MoneyUtils.normalizePositive(quoteAmount);
+        BigDecimal normalizedRequestedFee = MoneyUtils.normalizeNonNegative(requestedBuyerFee);
+
+        BigDecimal newFilled = this.filledQuantity.add(normalizedQty)
+                .setScale(AssetHolding.QUANTITY_SCALE, RoundingMode.UNNECESSARY);
+        BigDecimal newRemaining = this.quantity.subtract(newFilled)
+                .setScale(AssetHolding.QUANTITY_SCALE, RoundingMode.UNNECESSARY);
+        BigDecimal totalReservedBefore = getTotalReservedQuoteAmount();
+
+        BigDecimal actualBuyerFee;
+        BigDecimal excessRelease;
+        BigDecimal newReservedQuote;
+        BigDecimal newReservedFee;
+
+        if (this.orderType == OrderType.LIMIT) {
+            if (newRemaining.compareTo(BigDecimal.ZERO) == 0) {
+                newReservedQuote = MoneyUtils.ZERO;
+                newReservedFee = MoneyUtils.ZERO;
+            } else {
+                newReservedQuote = newRemaining.multiply(this.limitPrice)
+                        .setScale(quoteScale, RoundingMode.CEILING);
+                newReservedFee = newReservedQuote.multiply(BigDecimal.valueOf(feeBps))
+                        .divide(BigDecimal.valueOf(10_000L), quoteScale, RoundingMode.CEILING);
+            }
+
+            BigDecimal requiredRemainingTotal = newReservedQuote.add(newReservedFee);
+            BigDecimal availableBudgetForFill = totalReservedBefore.subtract(requiredRemainingTotal);
+            if (availableBudgetForFill.compareTo(normalizedQuote) < 0) {
+                throw new IllegalStateException("BUY LIMIT fill quote exceeds available reservation");
+            }
+
+            BigDecimal feeBudgetForFill = availableBudgetForFill.subtract(normalizedQuote);
+            actualBuyerFee = normalizedRequestedFee.min(feeBudgetForFill).max(MoneyUtils.ZERO);
+            excessRelease = availableBudgetForFill.subtract(normalizedQuote).subtract(actualBuyerFee)
+                    .setScale(MoneyUtils.MONEY_SCALE, RoundingMode.UNNECESSARY);
+        } else {
+            if (totalReservedBefore.compareTo(normalizedQuote) < 0) {
+                throw new IllegalStateException("BUY MARKET fill exceeds maxQuoteAmount reservation");
+            }
+            BigDecimal feeBudgetForFill = totalReservedBefore.subtract(normalizedQuote);
+            actualBuyerFee = normalizedRequestedFee.min(feeBudgetForFill).max(MoneyUtils.ZERO);
+            BigDecimal remainingCapAfterFill = feeBudgetForFill.subtract(actualBuyerFee)
+                    .setScale(MoneyUtils.MONEY_SCALE, RoundingMode.UNNECESSARY);
+
+            if (newRemaining.compareTo(BigDecimal.ZERO) == 0) {
+                newReservedQuote = MoneyUtils.ZERO;
+                newReservedFee = MoneyUtils.ZERO;
+                excessRelease = remainingCapAfterFill;
+            } else {
+                newReservedQuote = remainingCapAfterFill.multiply(BigDecimal.valueOf(10_000L))
+                        .divide(BigDecimal.valueOf(10_000L + feeBps), quoteScale, RoundingMode.FLOOR);
+                newReservedFee = remainingCapAfterFill.subtract(newReservedQuote)
+                        .setScale(MoneyUtils.MONEY_SCALE, RoundingMode.UNNECESSARY);
+                excessRelease = MoneyUtils.ZERO;
+            }
+        }
+
+        this.filledQuantity = newFilled;
+        this.cumulativeQuoteAmount = this.cumulativeQuoteAmount.add(normalizedQuote)
+                .setScale(MoneyUtils.MONEY_SCALE, RoundingMode.UNNECESSARY);
+        this.cumulativeFeeAmount = this.cumulativeFeeAmount.add(actualBuyerFee)
+                .setScale(MoneyUtils.MONEY_SCALE, RoundingMode.UNNECESSARY);
+        this.reservedQuoteAmount = MoneyUtils.normalizeNonNegative(newReservedQuote);
+        this.reservedFeeAmount = MoneyUtils.normalizeNonNegative(newReservedFee);
+        this.status = (newRemaining.compareTo(BigDecimal.ZERO) == 0)
+                ? OrderStatus.FILLED
+                : OrderStatus.PARTIALLY_FILLED;
+
+        verifyInvariants();
+        return new BuyFillAdjustment(actualBuyerFee, excessRelease);
+    }
+
+    public void applySellFill(BigDecimal execQty, BigDecimal quoteAmount, BigDecimal sellerFee) {
+        if (this.side != OrderSide.SELL) {
+            throw new InvalidOrderStateException("applySellFill called on non-SELL order");
+        }
+        if (!isCancellable()) {
+            throw new InvalidOrderStateException("Order cannot be filled in status " + this.status);
+        }
+        BigDecimal normalizedQty = AssetHolding.normalizeQuantityForStorage(execQty);
+        if (normalizedQty.compareTo(getRemainingQuantity()) > 0) {
+            throw new InvalidAmountException("Executed quantity exceeds remaining order quantity");
+        }
+        if (this.reservedAssetQuantity.compareTo(normalizedQty) < 0) {
+            throw new IllegalStateException("SELL fill exceeds reserved asset quantity");
+        }
+
+        BigDecimal normalizedQuote = MoneyUtils.normalizePositive(quoteAmount);
+        BigDecimal normalizedFee = MoneyUtils.normalizeNonNegative(sellerFee);
+
+        this.filledQuantity = this.filledQuantity.add(normalizedQty)
+                .setScale(AssetHolding.QUANTITY_SCALE, RoundingMode.UNNECESSARY);
+        this.reservedAssetQuantity = this.reservedAssetQuantity.subtract(normalizedQty)
+                .setScale(AssetHolding.QUANTITY_SCALE, RoundingMode.UNNECESSARY);
+        this.cumulativeQuoteAmount = this.cumulativeQuoteAmount.add(normalizedQuote)
+                .setScale(MoneyUtils.MONEY_SCALE, RoundingMode.UNNECESSARY);
+        this.cumulativeFeeAmount = this.cumulativeFeeAmount.add(normalizedFee)
+                .setScale(MoneyUtils.MONEY_SCALE, RoundingMode.UNNECESSARY);
+        this.status = (getRemainingQuantity().compareTo(BigDecimal.ZERO) == 0)
+                ? OrderStatus.FILLED
+                : OrderStatus.PARTIALLY_FILLED;
+
+        verifyInvariants();
+    }
+
+    public ReservationRelease cancelMarketRemainder(String reason) {
+        if (this.orderType != OrderType.MARKET) {
+            throw new InvalidOrderStateException("Only MARKET orders can expire via IOC remainder cancellation");
+        }
+        return cancel(reason);
+    }
+
     public BigDecimal getRemainingQuantity() {
         return this.quantity.subtract(this.filledQuantity)
                 .setScale(AssetHolding.QUANTITY_SCALE, RoundingMode.UNNECESSARY);
@@ -294,13 +432,22 @@ public class Order {
             if (getTotalReservedQuoteAmount().compareTo(maxQuoteAmount) > 0) {
                 throw new IllegalStateException("Combined quote and fee reservation exceeds maxQuoteAmount");
             }
+            if (cumulativeQuoteAmount.add(cumulativeFeeAmount).compareTo(maxQuoteAmount) > 0) {
+                throw new IllegalStateException("Cumulative BUY MARKET spend and fees exceed maxQuoteAmount");
+            }
         } else if (maxQuoteAmount != null) {
             throw new IllegalStateException("maxQuoteAmount is only valid for BUY MARKET orders");
         }
         if (reservedQuoteAmount.compareTo(BigDecimal.ZERO) < 0
                 || reservedFeeAmount.compareTo(BigDecimal.ZERO) < 0
-                || reservedAssetQuantity.compareTo(BigDecimal.ZERO) < 0) {
-            throw new IllegalStateException("Order reservations cannot be negative");
+                || reservedAssetQuantity.compareTo(BigDecimal.ZERO) < 0
+                || cumulativeQuoteAmount.compareTo(BigDecimal.ZERO) < 0
+                || cumulativeFeeAmount.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalStateException("Order reservations and cumulative amounts cannot be negative");
+        }
+        if (side == OrderSide.SELL && reservedAssetQuantity.compareTo(getRemainingQuantity()) != 0
+                && status != OrderStatus.CANCELLED && status != OrderStatus.REJECTED) {
+            throw new IllegalStateException("SELL reserved asset quantity must equal remaining quantity");
         }
     }
 
@@ -354,6 +501,14 @@ public class Order {
 
     public BigDecimal getReservedAssetQuantity() {
         return reservedAssetQuantity;
+    }
+
+    public BigDecimal getCumulativeQuoteAmount() {
+        return cumulativeQuoteAmount;
+    }
+
+    public BigDecimal getCumulativeFeeAmount() {
+        return cumulativeFeeAmount;
     }
 
     public OrderStatus getStatus() {

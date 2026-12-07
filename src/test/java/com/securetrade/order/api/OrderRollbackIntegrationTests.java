@@ -13,6 +13,10 @@ import com.securetrade.order.repository.OrderRepository;
 import com.securetrade.order.repository.OrderStatusHistoryRepository;
 import com.securetrade.order.service.OrderService;
 import com.securetrade.support.AbstractPostgresIntegrationTest;
+import com.securetrade.trade.repository.AccountingJournalEntryRepository;
+import com.securetrade.trade.repository.MatchingJobRepository;
+import com.securetrade.trade.repository.TradeExecutionRepository;
+import com.securetrade.trade.repository.TradeRepository;
 import com.securetrade.wallet.domain.Wallet;
 import com.securetrade.wallet.repository.WalletRepository;
 import com.securetrade.wallet.repository.WalletTransactionRepository;
@@ -75,6 +79,18 @@ class OrderRollbackIntegrationTests extends AbstractPostgresIntegrationTest {
     @Autowired
     private OrderRepository orderRepository;
 
+    @Autowired
+    private MatchingJobRepository matchingJobRepository;
+
+    @Autowired
+    private TradeExecutionRepository tradeExecutionRepository;
+
+    @Autowired
+    private TradeRepository tradeRepository;
+
+    @Autowired
+    private AccountingJournalEntryRepository accountingJournalEntryRepository;
+
     @MockitoSpyBean
     private OrderStatusHistoryRepository orderStatusHistoryRepository;
 
@@ -82,6 +98,10 @@ class OrderRollbackIntegrationTests extends AbstractPostgresIntegrationTest {
     @AfterEach
     void cleanDb() {
         reset(orderStatusHistoryRepository);
+        accountingJournalEntryRepository.deleteAllInBatch();
+        tradeExecutionRepository.deleteAllInBatch();
+        tradeRepository.deleteAllInBatch();
+        matchingJobRepository.deleteAllInBatch();
         orderStatusHistoryRepository.deleteAllInBatch();
         orderRepository.deleteAllInBatch();
         assetHoldingTransactionRepository.deleteAllInBatch();

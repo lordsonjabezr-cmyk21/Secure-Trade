@@ -41,3 +41,6 @@ securetrade:
     issuer: ${JWT_ISSUER:securetrade}
   trading:
     fee-bps: ${TRADING_FEE_BPS:10}
+    matching-recovery-delay-ms: ${MATCHING_RECOVERY_DELAY_MS:5000}
+    matching-stale-seconds: ${MATCHING_STALE_SECONDS:30}
+    scheduling-enabled: ${MATCHING_SCHEDULING_ENABLED:true}

@@ -211,6 +211,74 @@ public class AssetHoldingService {
     }
 
     @Transactional
+    public AssetHoldingTransaction debitReservedForSettlement(
+            AssetHolding lockedHolding,
+            BigDecimal rawQuantity,
+            UUID actorUserId,
+            String referenceType,
+            String referenceId,
+            String description
+    ) {
+        Objects.requireNonNull(lockedHolding, "Locked holding must not be null");
+        BigDecimal storageQuantity = AssetHolding.normalizeQuantityForStorage(rawQuantity);
+        BigDecimal prevAvailable = lockedHolding.getAvailableQuantity();
+        BigDecimal prevReserved = lockedHolding.getReservedQuantity();
+
+        lockedHolding.debitReserved(storageQuantity);
+        verifyDelta(prevReserved.subtract(lockedHolding.getReservedQuantity()), storageQuantity);
+        verifyDelta(lockedHolding.getAvailableQuantity(), prevAvailable);
+
+        AssetHolding savedHolding = assetHoldingRepository.saveAndFlush(lockedHolding);
+        AssetHoldingTransaction tx = AssetHoldingTransaction.record(
+                savedHolding,
+                AssetHoldingTransactionType.SETTLEMENT_DEBIT,
+                storageQuantity,
+                AssetHolding.ZERO,
+                storageQuantity.negate(),
+                actorUserId,
+                referenceType,
+                referenceId,
+                null,
+                description
+        );
+        return assetHoldingTransactionRepository.saveAndFlush(tx);
+    }
+
+    @Transactional
+    public AssetHoldingTransaction creditSettlement(
+            AssetHolding lockedHolding,
+            BigDecimal rawQuantity,
+            UUID actorUserId,
+            String referenceType,
+            String referenceId,
+            String description
+    ) {
+        Objects.requireNonNull(lockedHolding, "Locked holding must not be null");
+        BigDecimal storageQuantity = AssetHolding.normalizeQuantityForStorage(rawQuantity);
+        BigDecimal prevAvailable = lockedHolding.getAvailableQuantity();
+        BigDecimal prevReserved = lockedHolding.getReservedQuantity();
+
+        lockedHolding.credit(storageQuantity);
+        verifyDelta(lockedHolding.getAvailableQuantity().subtract(prevAvailable), storageQuantity);
+        verifyDelta(lockedHolding.getReservedQuantity(), prevReserved);
+
+        AssetHolding savedHolding = assetHoldingRepository.saveAndFlush(lockedHolding);
+        AssetHoldingTransaction tx = AssetHoldingTransaction.record(
+                savedHolding,
+                AssetHoldingTransactionType.SETTLEMENT_CREDIT,
+                storageQuantity,
+                storageQuantity,
+                AssetHolding.ZERO,
+                actorUserId,
+                referenceType,
+                referenceId,
+                null,
+                description
+        );
+        return assetHoldingTransactionRepository.saveAndFlush(tx);
+    }
+
+    @Transactional
     public AssetHoldingTransactionResponse releaseAsset(
             UUID userId,
             UUID assetId,
@@ -226,6 +294,46 @@ public class AssetHoldingService {
         AssetHolding holding = assetHoldingRepository.findByUserIdAndAssetIdForUpdate(userId, assetId)
                 .orElseThrow(() -> new InsufficientFundsException("Insufficient reserved asset holdings to release"));
 
+        return releaseLockedHolding(holding, storageQuantity, userId, referenceType, referenceId, description);
+    }
+
+    @Transactional
+    public AssetHoldingTransaction releaseReservedForCancel(
+            AssetHolding lockedHolding,
+            BigDecimal rawQuantity,
+            UUID userId,
+            String referenceType,
+            String referenceId,
+            String description
+    ) {
+        Objects.requireNonNull(lockedHolding, "Locked holding must not be null");
+        requireNonNullId(userId, "User ID is required");
+        BigDecimal storageQuantity = AssetHolding.normalizeQuantityForStorage(rawQuantity);
+        lockedHolding.release(storageQuantity);
+        AssetHolding savedHolding = assetHoldingRepository.saveAndFlush(lockedHolding);
+        AssetHoldingTransaction tx = AssetHoldingTransaction.record(
+                savedHolding,
+                AssetHoldingTransactionType.RELEASE,
+                storageQuantity,
+                storageQuantity,
+                storageQuantity.negate(),
+                userId,
+                referenceType,
+                referenceId,
+                null,
+                description
+        );
+        return assetHoldingTransactionRepository.saveAndFlush(tx);
+    }
+
+    private AssetHoldingTransactionResponse releaseLockedHolding(
+            AssetHolding holding,
+            BigDecimal storageQuantity,
+            UUID userId,
+            String referenceType,
+            String referenceId,
+            String description
+    ) {
         BigDecimal prevAvailable = holding.getAvailableQuantity();
         BigDecimal prevReserved = holding.getReservedQuantity();
 

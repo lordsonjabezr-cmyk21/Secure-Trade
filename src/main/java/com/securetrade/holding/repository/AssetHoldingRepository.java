@@ -31,6 +31,15 @@ public interface AssetHoldingRepository extends JpaRepository<AssetHolding, UUID
             @Param("assetId") UUID assetId
     );
 
+    @Query("""
+            SELECT h.id FROM AssetHolding h
+            WHERE h.user.id = :userId AND h.asset.id = :assetId
+            """)
+    Optional<UUID> findIdByUserIdAndAssetId(
+            @Param("userId") UUID userId,
+            @Param("assetId") UUID assetId
+    );
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             SELECT h FROM AssetHolding h
@@ -40,4 +49,8 @@ public interface AssetHoldingRepository extends JpaRepository<AssetHolding, UUID
             @Param("userId") UUID userId,
             @Param("assetId") UUID assetId
     );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT h FROM AssetHolding h WHERE h.id IN :ids ORDER BY h.id ASC")
+    List<AssetHolding> findAllByIdInForUpdateOrderByIdAsc(@Param("ids") List<UUID> ids);
 }

@@ -17,6 +17,9 @@ public interface WalletRepository extends JpaRepository<Wallet, UUID> {
 
     Optional<Wallet> findByUserIdAndCurrency(UUID userId, String currency);
 
+    @Query("SELECT w.id FROM Wallet w WHERE w.user.id = :userId AND w.currency = :currency")
+    Optional<UUID> findIdByUserIdAndCurrency(@Param("userId") UUID userId, @Param("currency") String currency);
+
     boolean existsByUserIdAndCurrency(UUID userId, String currency);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -25,4 +28,8 @@ public interface WalletRepository extends JpaRepository<Wallet, UUID> {
             @Param("userId") UUID userId,
             @Param("currency") String currency
     );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT w FROM Wallet w WHERE w.id IN :ids ORDER BY w.id ASC")
+    List<Wallet> findAllByIdInForUpdateOrderByIdAsc(@Param("ids") List<UUID> ids);
 }

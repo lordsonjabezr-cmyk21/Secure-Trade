@@ -9,6 +9,7 @@ import com.securetrade.common.exception.InsufficientFundsException;
 import com.securetrade.common.exception.InvalidAmountException;
 import com.securetrade.common.exception.InvalidOrderStateException;
 import com.securetrade.common.exception.OrderNotFoundException;
+import com.securetrade.common.exception.TradeNotFoundException;
 import com.securetrade.common.exception.UserNotFoundException;
 import com.securetrade.common.exception.WalletNotFoundException;
 import com.securetrade.identity.service.EmailAlreadyRegisteredException;
@@ -296,6 +297,18 @@ public class GlobalExceptionHandler {
         return buildResponse(
                 HttpStatus.NOT_FOUND,
                 "Order not found",
+                request
+        );
+    }
+
+    @ExceptionHandler(TradeNotFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleTradeNotFound(
+            TradeNotFoundException exception,
+            HttpServletRequest request) {
+
+        return buildResponse(
+                HttpStatus.NOT_FOUND,
+                "Trade not found",
                 request
         );
     }

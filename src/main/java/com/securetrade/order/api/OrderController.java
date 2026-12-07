@@ -9,6 +9,9 @@ import com.securetrade.order.domain.OrderSide;
 import com.securetrade.order.domain.OrderStatus;
 import com.securetrade.order.service.OrderService;
 import com.securetrade.security.UserPrincipal;
+import com.securetrade.trade.api.dto.OrderExecutionResponse;
+import com.securetrade.trade.service.OrderExecutionFacade;
+import com.securetrade.trade.service.TradeQueryService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -23,9 +26,17 @@ import java.util.UUID;
 public class OrderController {
 
     private final OrderService orderService;
+    private final OrderExecutionFacade orderExecutionFacade;
+    private final TradeQueryService tradeQueryService;
 
-    public OrderController(OrderService orderService) {
+    public OrderController(
+            OrderService orderService,
+            OrderExecutionFacade orderExecutionFacade,
+            TradeQueryService tradeQueryService
+    ) {
         this.orderService = orderService;
+        this.orderExecutionFacade = orderExecutionFacade;
+        this.tradeQueryService = tradeQueryService;
     }
 
     @PostMapping
@@ -35,7 +46,7 @@ public class OrderController {
             @Valid @RequestBody PlaceOrderRequest request
     ) {
         OrderService.OrderSubmissionResult result =
-                orderService.placeOrder(principal.getId(), request, idempotencyKey);
+                orderExecutionFacade.placeAndMatchOrder(principal.getId(), request, idempotencyKey);
 
         HttpStatus status = result.idempotentReplay() ? HttpStatus.OK : HttpStatus.CREATED;
         return ResponseEntity.status(status)
@@ -71,6 +82,14 @@ public class OrderController {
             @PathVariable UUID id
     ) {
         return ResponseEntity.ok(orderService.getOrderHistory(principal.getId(), id));
+    }
+
+    @GetMapping("/{id}/executions")
+    public ResponseEntity<List<OrderExecutionResponse>> getOrderExecutions(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable UUID id
+    ) {
+        return ResponseEntity.ok(tradeQueryService.getOrderExecutions(principal.getId(), id));
     }
 
     @PostMapping("/{id}/cancel")

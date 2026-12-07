@@ -212,6 +212,102 @@ public class WalletService {
     }
 
     @Transactional
+    public WalletTransaction debitReservedForSettlement(
+            Wallet lockedWallet,
+            BigDecimal rawAmount,
+            String referenceType,
+            String referenceId,
+            String description
+    ) {
+        Objects.requireNonNull(lockedWallet, "Locked wallet must not be null");
+        BigDecimal amount = MoneyUtils.normalizePositive(rawAmount);
+        BigDecimal prevReserved = lockedWallet.getReservedBalance();
+        BigDecimal prevAvailable = lockedWallet.getAvailableBalance();
+
+        lockedWallet.debitReserved(amount);
+        verifyDelta(prevReserved.subtract(lockedWallet.getReservedBalance()), amount);
+        verifyDelta(lockedWallet.getAvailableBalance(), prevAvailable);
+
+        Wallet savedWallet = walletRepository.saveAndFlush(lockedWallet);
+        WalletTransaction tx = WalletTransaction.record(
+                savedWallet,
+                WalletTransactionType.SETTLEMENT_DEBIT,
+                amount,
+                MoneyUtils.ZERO,
+                amount.negate(),
+                sanitizeReference(referenceType, "TRADE"),
+                sanitizeReference(referenceId, null),
+                null,
+                sanitizeDescription(description, "Trade settlement debit")
+        );
+        return walletTransactionRepository.saveAndFlush(tx);
+    }
+
+    @Transactional
+    public WalletTransaction releaseExcessReservationForSettlement(
+            Wallet lockedWallet,
+            BigDecimal rawAmount,
+            String referenceType,
+            String referenceId,
+            String description
+    ) {
+        Objects.requireNonNull(lockedWallet, "Locked wallet must not be null");
+        BigDecimal amount = MoneyUtils.normalizePositive(rawAmount);
+        BigDecimal prevAvailable = lockedWallet.getAvailableBalance();
+        BigDecimal prevReserved = lockedWallet.getReservedBalance();
+
+        lockedWallet.release(amount);
+        verifyDelta(lockedWallet.getAvailableBalance().subtract(prevAvailable), amount);
+        verifyDelta(prevReserved.subtract(lockedWallet.getReservedBalance()), amount);
+
+        Wallet savedWallet = walletRepository.saveAndFlush(lockedWallet);
+        WalletTransaction tx = WalletTransaction.record(
+                savedWallet,
+                WalletTransactionType.RELEASE,
+                amount,
+                amount,
+                amount.negate(),
+                sanitizeReference(referenceType, "TRADE_EXCESS_RELEASE"),
+                sanitizeReference(referenceId, null),
+                null,
+                sanitizeDescription(description, "Release unused order reservation")
+        );
+        return walletTransactionRepository.saveAndFlush(tx);
+    }
+
+    @Transactional
+    public WalletTransaction creditSettlement(
+            Wallet lockedWallet,
+            BigDecimal rawAmount,
+            String referenceType,
+            String referenceId,
+            String description
+    ) {
+        Objects.requireNonNull(lockedWallet, "Locked wallet must not be null");
+        BigDecimal amount = MoneyUtils.normalizePositive(rawAmount);
+        BigDecimal prevAvailable = lockedWallet.getAvailableBalance();
+        BigDecimal prevReserved = lockedWallet.getReservedBalance();
+
+        lockedWallet.deposit(amount);
+        verifyDelta(lockedWallet.getAvailableBalance().subtract(prevAvailable), amount);
+        verifyDelta(lockedWallet.getReservedBalance(), prevReserved);
+
+        Wallet savedWallet = walletRepository.saveAndFlush(lockedWallet);
+        WalletTransaction tx = WalletTransaction.record(
+                savedWallet,
+                WalletTransactionType.SETTLEMENT_CREDIT,
+                amount,
+                amount,
+                MoneyUtils.ZERO,
+                sanitizeReference(referenceType, "TRADE"),
+                sanitizeReference(referenceId, null),
+                null,
+                sanitizeDescription(description, "Trade settlement credit")
+        );
+        return walletTransactionRepository.saveAndFlush(tx);
+    }
+
+    @Transactional
     public WalletTransactionResponse releaseFunds(
             UUID userId,
             String currency,

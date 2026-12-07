@@ -4,6 +4,7 @@ import com.securetrade.asset.domain.Asset;
 import com.securetrade.asset.repository.AssetRepository;
 import com.securetrade.holding.domain.AssetHolding;
 import com.securetrade.holding.domain.AssetHoldingTransaction;
+import com.securetrade.holding.domain.AssetHoldingTransactionType;
 import com.securetrade.holding.repository.AssetHoldingRepository;
 import com.securetrade.holding.repository.AssetHoldingTransactionRepository;
 import com.securetrade.holding.service.AssetHoldingService;
@@ -19,8 +20,13 @@ import com.securetrade.order.repository.OrderStatusHistoryRepository;
 import com.securetrade.order.service.OrderService;
 import com.securetrade.security.JwtService;
 import com.securetrade.support.AbstractPostgresIntegrationTest;
+import com.securetrade.trade.repository.AccountingJournalEntryRepository;
+import com.securetrade.trade.repository.MatchingJobRepository;
+import com.securetrade.trade.repository.TradeExecutionRepository;
+import com.securetrade.trade.repository.TradeRepository;
 import com.securetrade.wallet.domain.Wallet;
 import com.securetrade.wallet.domain.WalletTransaction;
+import com.securetrade.wallet.domain.WalletTransactionType;
 import com.securetrade.wallet.repository.WalletRepository;
 import com.securetrade.wallet.repository.WalletTransactionRepository;
 import com.securetrade.wallet.service.WalletService;
@@ -100,9 +106,25 @@ class OrderIntegrationTests extends AbstractPostgresIntegrationTest {
     @Autowired
     private OrderStatusHistoryRepository orderStatusHistoryRepository;
 
+    @Autowired
+    private MatchingJobRepository matchingJobRepository;
+
+    @Autowired
+    private TradeExecutionRepository tradeExecutionRepository;
+
+    @Autowired
+    private TradeRepository tradeRepository;
+
+    @Autowired
+    private AccountingJournalEntryRepository accountingJournalEntryRepository;
+
     @BeforeEach
     @AfterEach
     void cleanDb() {
+        accountingJournalEntryRepository.deleteAllInBatch();
+        tradeExecutionRepository.deleteAllInBatch();
+        tradeRepository.deleteAllInBatch();
+        matchingJobRepository.deleteAllInBatch();
         orderStatusHistoryRepository.deleteAllInBatch();
         orderRepository.deleteAllInBatch();
         assetHoldingTransactionRepository.deleteAllInBatch();
@@ -273,12 +295,20 @@ class OrderIntegrationTests extends AbstractPostgresIntegrationTest {
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.orderType").value("MARKET"))
-                .andExpect(jsonPath("$.reservedAssetQuantity").value(0.5));
+                .andExpect(jsonPath("$.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.reservedAssetQuantity").value(0));
 
         Asset btc = assetRepository.findBySymbolIgnoreCase("BTC").orElseThrow();
         AssetHolding holding = assetHoldingRepository.findByUserIdAndAssetId(alice.userId(), btc.getId()).orElseThrow();
-        assertEquals(0, new BigDecimal("0.75000000").compareTo(holding.getAvailableQuantity()));
-        assertEquals(0, new BigDecimal("1.75000000").compareTo(holding.getReservedQuantity()));
+        // SELL LIMIT rests 1.25 reserved; SELL MARKET reserved 0.50 then released 0.50 via IOC cancel
+        assertEquals(0, new BigDecimal("1.25000000").compareTo(holding.getAvailableQuantity()));
+        assertEquals(0, new BigDecimal("1.25000000").compareTo(holding.getReservedQuantity()));
+        List<AssetHoldingTransaction> txs = assetHoldingTransactionRepository
+                .findByHoldingIdOrderByCreatedAtDescIdDesc(holding.getId(), PageRequest.of(0, 20))
+                .getContent();
+        assertTrue(txs.stream().anyMatch(tx ->
+                tx.getTransactionType() == AssetHoldingTransactionType.RESERVE
+                        && tx.getQuantity().compareTo(new BigDecimal("0.50000000")) == 0));
         assertHoldingConsistent(alice.userId(), "BTC");
     }
 
@@ -303,16 +333,24 @@ class OrderIntegrationTests extends AbstractPostgresIntegrationTest {
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.maxQuoteAmount").value(500.0))
+                .andExpect(jsonPath("$.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.reservedQuoteAmount").value(0))
+                .andExpect(jsonPath("$.reservedFeeAmount").value(0))
                 .andReturn();
 
         JsonNode json = objectMapper.readTree(result.getResponse().getContentAsString());
-        BigDecimal resQuote = new BigDecimal(json.get("reservedQuoteAmount").asString());
-        BigDecimal resFee = new BigDecimal(json.get("reservedFeeAmount").asString());
-        assertEquals(0, new BigDecimal("500.0000").compareTo(resQuote.add(resFee)));
+        assertNotNull(json.get("id").asString());
 
         Wallet wallet = walletRepository.findByUserIdAndCurrency(alice.userId(), "USD").orElseThrow();
-        assertEquals(0, new BigDecimal("500.0000").compareTo(wallet.getAvailableBalance()));
-        assertEquals(0, new BigDecimal("500.0000").compareTo(wallet.getReservedBalance()));
+        // Reserve 500.0000 recorded during Tx 1, then released cleanly back to available via IOC when ETH book is empty
+        assertEquals(0, new BigDecimal("1000.0000").compareTo(wallet.getAvailableBalance()));
+        assertEquals(0, new BigDecimal("0.0000").compareTo(wallet.getReservedBalance()));
+        List<WalletTransaction> txs = walletTransactionRepository
+                .findByWalletIdOrderByCreatedAtDescIdDesc(wallet.getId(), PageRequest.of(0, 20))
+                .getContent();
+        assertTrue(txs.stream().anyMatch(tx ->
+                tx.getTransactionType() == WalletTransactionType.RESERVE
+                        && tx.getAmount().compareTo(new BigDecimal("500.0000")) == 0));
         assertWalletConsistent(alice.userId());
 
         // BUY MARKET without maxQuoteAmount is rejected
