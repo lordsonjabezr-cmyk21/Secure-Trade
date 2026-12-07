@@ -1,0 +1,22 @@
+
+services:
+  postgres:
+    image: postgres:17
+    container_name: securetrade-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: securetrade
+      POSTGRES_USER: securetrade_app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_dev_only_change_me}
+    ports:
+      - "127.0.0.1:15433:5432"
+    volumes:
+      - securetrade_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U securetrade_app -d securetrade"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  securetrade_pgdata:

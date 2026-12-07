@@ -1,0 +1,40 @@
+
+spring:
+  application:
+    name: securetrade
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:15433/securetrade}
+    username: ${DB_USERNAME:securetrade_app}
+    password: ${DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    show-sql: false
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+server:
+  port: 8080
+  error:
+    include-message: never
+    include-stacktrace: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+securetrade:
+  jwt:
+    secret: ${JWT_SECRET}
+    expiration-ms: 900000
