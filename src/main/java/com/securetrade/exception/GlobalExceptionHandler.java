@@ -1,6 +1,9 @@
 package com.securetrade.exception;
 
 import com.securetrade.api.dto.ApiErrorResponse;
+import com.securetrade.common.exception.AssetInactiveException;
+import com.securetrade.common.exception.AssetNotFoundException;
+import com.securetrade.common.exception.DuplicateAssetException;
 import com.securetrade.common.exception.DuplicateTransactionException;
 import com.securetrade.common.exception.InsufficientFundsException;
 import com.securetrade.common.exception.InvalidAmountException;
@@ -242,6 +245,42 @@ public class GlobalExceptionHandler {
         return buildResponse(
                 HttpStatus.CONFLICT,
                 "Idempotency key conflict",
+                request
+        );
+    }
+
+    @ExceptionHandler(AssetNotFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleAssetNotFound(
+            AssetNotFoundException exception,
+            HttpServletRequest request) {
+
+        return buildResponse(
+                HttpStatus.NOT_FOUND,
+                "Asset not found",
+                request
+        );
+    }
+
+    @ExceptionHandler(DuplicateAssetException.class)
+    public ResponseEntity<ApiErrorResponse> handleDuplicateAsset(
+            DuplicateAssetException exception,
+            HttpServletRequest request) {
+
+        return buildResponse(
+                HttpStatus.CONFLICT,
+                "An asset with this symbol already exists",
+                request
+        );
+    }
+
+    @ExceptionHandler(AssetInactiveException.class)
+    public ResponseEntity<ApiErrorResponse> handleAssetInactive(
+            AssetInactiveException exception,
+            HttpServletRequest request) {
+
+        return buildResponse(
+                HttpStatus.UNPROCESSABLE_CONTENT,
+                "Asset is inactive and cannot be used for trading",
                 request
         );
     }

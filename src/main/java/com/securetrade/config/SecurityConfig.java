@@ -90,6 +90,9 @@ public class SecurityConfig {
                     "/api/v1/auth/**"
                 ).permitAll()
 
+                // Admin-only endpoints (defense-in-depth alongside @PreAuthorize)
+                .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
+
                 // All other API endpoints require authentication
                 .requestMatchers("/api/**").authenticated()
 
