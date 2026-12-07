@@ -101,17 +101,38 @@ class AuthenticationServiceTests {
     }
 
     @Test
-    @DisplayName("Unknown email throws InvalidCredentialsException without generating a token")
+    @DisplayName("Unknown email performs dummy BCrypt match and throws InvalidCredentialsException without issuing token")
     void unknownEmailThrowsInvalidCredentialsException() {
         when(userRepository.findByEmailIgnoreCase(anyString())).thenReturn(Optional.empty());
+        when(passwordEncoder.matches(RAW_PASSWORD, AuthenticationService.DUMMY_BCRYPT_HASH)).thenReturn(false);
 
         LoginRequest request = new LoginRequest("unknown@example.com", RAW_PASSWORD);
 
         assertThrows(InvalidCredentialsException.class, () ->
                 authenticationService.authenticate(request));
 
+        verify(passwordEncoder, times(1))
+                .matches(RAW_PASSWORD, AuthenticationService.DUMMY_BCRYPT_HASH);
         verify(jwtService, never()).generateToken(any());
-        verify(passwordEncoder, never()).matches(anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("Dummy BCrypt hash executes real BCrypt(12) verification cleanly without matching")
+    void dummyBcryptHashWorksWithRealPasswordEncoder() {
+        PasswordEncoder realEncoder = new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(12);
+        AuthenticationService realService = new AuthenticationService(
+                userRepository,
+                realEncoder,
+                jwtService,
+                jwtProperties
+        );
+        when(userRepository.findByEmailIgnoreCase("missing@example.com")).thenReturn(Optional.empty());
+
+        LoginRequest request = new LoginRequest("missing@example.com", RAW_PASSWORD);
+
+        assertThrows(InvalidCredentialsException.class, () ->
+                realService.authenticate(request));
+        verify(jwtService, never()).generateToken(any());
     }
 
     @Test

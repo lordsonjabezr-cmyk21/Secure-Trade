@@ -1,5 +1,6 @@
 package com.securetrade.config;
 
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -12,6 +13,21 @@ public record JwtProperties(
         String secret,
 
         @Positive
-        long expirationMs
+        @Max(MAX_EXPIRATION_MS)
+        long expirationMs,
+
+        String issuer
 ) {
+    public static final long MAX_EXPIRATION_MS = 3_600_000L;
+    public static final String DEFAULT_ISSUER = "securetrade";
+
+    public JwtProperties {
+        if (issuer == null || issuer.isBlank()) {
+            issuer = DEFAULT_ISSUER;
+        }
+    }
+
+    public JwtProperties(String secret, long expirationMs) {
+        this(secret, expirationMs, DEFAULT_ISSUER);
+    }
 }

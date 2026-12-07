@@ -21,7 +21,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -106,7 +105,7 @@ class SecurityIntegrationTests {
         String passwordHash = passwordEncoder.encode("SecureTrade@123");
         User user = new User(email, passwordHash, "Test User");
         user.changeStatus(status);
-        ReflectionTestUtils.setField(user, "role", role);
+        user.changeRole(role);
         return userRepository.saveAndFlush(user);
     }
 
@@ -154,10 +153,13 @@ class SecurityIntegrationTests {
     }
 
     @Test
-    @DisplayName("Protected endpoint without token returns 401")
+    @DisplayName("Protected endpoint without token returns 401 with ApiErrorResponse")
     void protectedEndpointWithoutTokenReturns401() throws Exception {
         mockMvc.perform(get("/api/test/user"))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value("Authentication failed"))
+                .andExpect(jsonPath("$.path").value("/api/test/user"));
     }
 
     @Test
@@ -207,6 +209,8 @@ class SecurityIntegrationTests {
         User user = createPersistedUser("expired@example.com", UserRole.USER, UserStatus.ACTIVE);
 
         String expiredToken = Jwts.builder()
+                .id(UUID.randomUUID().toString())
+                .issuer(JwtProperties.DEFAULT_ISSUER)
                 .subject(user.getId().toString())
                 .claim("role", user.getRole().name())
                 .issuedAt(new Date(System.currentTimeMillis() - 120000))
@@ -216,7 +220,9 @@ class SecurityIntegrationTests {
 
         mockMvc.perform(get("/api/test/user")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + expiredToken))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value("Authentication failed"));
     }
 
     @Test
@@ -229,6 +235,8 @@ class SecurityIntegrationTests {
         SecretKey wrongKey = Keys.hmacShaKeyFor(wrongKeyBytes);
 
         String forgedToken = Jwts.builder()
+                .id(UUID.randomUUID().toString())
+                .issuer(JwtProperties.DEFAULT_ISSUER)
                 .subject(user.getId().toString())
                 .claim("role", user.getRole().name())
                 .issuedAt(new Date())
@@ -282,6 +290,8 @@ class SecurityIntegrationTests {
 
         // JWT token forged with ADMIN role claim
         String tokenWithAdminClaim = Jwts.builder()
+                .id(UUID.randomUUID().toString())
+                .issuer(JwtProperties.DEFAULT_ISSUER)
                 .subject(user.getId().toString())
                 .claim("role", "ADMIN")
                 .issuedAt(new Date())

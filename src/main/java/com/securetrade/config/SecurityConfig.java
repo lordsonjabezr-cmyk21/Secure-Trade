@@ -3,6 +3,7 @@ package com.securetrade.config;
 import com.securetrade.identity.repository.UserRepository;
 import com.securetrade.security.JwtAuthenticationFilter;
 import com.securetrade.security.JwtService;
+import com.securetrade.security.SecurityErrorResponseWriter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -13,18 +14,28 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+import tools.jackson.databind.ObjectMapper;
 
 @Configuration
 @EnableMethodSecurity
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final SecurityErrorResponseWriter errorResponseWriter;
 
-    public SecurityConfig(JwtService jwtService, UserRepository userRepository) {
-        this.jwtAuthenticationFilter = new JwtAuthenticationFilter(jwtService, userRepository);
+    public SecurityConfig(
+            JwtService jwtService,
+            UserRepository userRepository,
+            ObjectMapper objectMapper
+    ) {
+        this.errorResponseWriter = new SecurityErrorResponseWriter(objectMapper);
+        this.jwtAuthenticationFilter = new JwtAuthenticationFilter(
+                jwtService,
+                userRepository,
+                this.errorResponseWriter
+        );
     }
 
     @Bean
@@ -40,11 +51,22 @@ public class SecurityConfig {
             )
             .exceptionHandling(exceptions -> exceptions
                 .authenticationEntryPoint(
-                    new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)
+                    (request, response, authException) ->
+                        errorResponseWriter.writeError(
+                            request,
+                            response,
+                            HttpStatus.UNAUTHORIZED,
+                            "Authentication failed"
+                        )
                 )
                 .accessDeniedHandler(
                     (request, response, accessDeniedException) ->
-                        response.setStatus(HttpStatus.FORBIDDEN.value())
+                        errorResponseWriter.writeError(
+                            request,
+                            response,
+                            HttpStatus.FORBIDDEN,
+                            "Access denied"
+                        )
                 )
             )
             .headers(headers -> headers

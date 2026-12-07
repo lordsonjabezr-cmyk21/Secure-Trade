@@ -13,11 +13,20 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.Optional;
 
 @Service
 public class AuthenticationService {
 
     private static final String TOKEN_TYPE = "Bearer";
+
+    /**
+     * Precomputed BCrypt cost-12 hash used when an email is not found so login
+     * verification performs constant-work password hashing and prevents timing-based
+     * account enumeration.
+     */
+    static final String DUMMY_BCRYPT_HASH =
+            "$2a$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW";
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -52,19 +61,23 @@ public class AuthenticationService {
                 .trim()
                 .toLowerCase(Locale.ROOT);
 
-        User user = userRepository.findByEmailIgnoreCase(email)
-                .orElseThrow(InvalidCredentialsException::new);
+        Optional<User> userOptional = userRepository.findByEmailIgnoreCase(email);
+        String targetHash = userOptional
+                .map(User::getPasswordHash)
+                .orElse(DUMMY_BCRYPT_HASH);
 
-        if (!passwordEncoder.matches(
+        boolean passwordMatches = passwordEncoder.matches(
                 request.password(),
-                user.getPasswordHash())) {
+                targetHash
+        );
+
+        if (userOptional.isEmpty()
+                || !passwordMatches
+                || userOptional.get().getStatus() != UserStatus.ACTIVE) {
             throw new InvalidCredentialsException();
         }
 
-        if (user.getStatus() != UserStatus.ACTIVE) {
-            throw new InvalidCredentialsException();
-        }
-
+        User user = userOptional.get();
         String accessToken = jwtService.generateToken(user);
         long expiresIn = jwtProperties.expirationMs() / 1000;
 

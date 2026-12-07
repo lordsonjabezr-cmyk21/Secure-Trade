@@ -1,8 +1,8 @@
-
 package com.securetrade.identity.domain;
 
 import jakarta.persistence.*;
 import java.time.OffsetDateTime;
+import java.util.Objects;
 import java.util.UUID;
 
 @Entity
@@ -60,12 +60,29 @@ public class User {
     }
 
     public void changeStatus(UserStatus status) {
-    if (status == null) {
-        throw new IllegalArgumentException("User status cannot be null");
+        if (status == null) {
+            throw new IllegalArgumentException("User status cannot be null");
+        }
+        this.status = status;
     }
 
-    this.status = status;
-}
+    public void changeRole(UserRole role) {
+        if (role == null) {
+            throw new IllegalArgumentException("User role cannot be null");
+        }
+        this.role = role;
+    }
+
+    public void updateFullName(String fullName) {
+        if (fullName == null || fullName.isBlank()) {
+            throw new IllegalArgumentException("Full name cannot be blank");
+        }
+        String trimmed = fullName.trim();
+        if (trimmed.length() < 2 || trimmed.length() > 120) {
+            throw new IllegalArgumentException("Full name must be between 2 and 120 characters");
+        }
+        this.fullName = trimmed;
+    }
 
     public UUID getId() {
         return id;
@@ -97,5 +114,17 @@ public class User {
 
     public OffsetDateTime getUpdatedAt() {
         return updatedAt;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof User other)) return false;
+        return id != null && Objects.equals(id, other.id);
+    }
+
+    @Override
+    public int hashCode() {
+        return getClass().hashCode();
     }
 }

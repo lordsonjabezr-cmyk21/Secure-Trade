@@ -37,4 +37,5 @@ management:
 securetrade:
   jwt:
     secret: ${JWT_SECRET}
-    expiration-ms: 900000
+    expiration-ms: ${JWT_EXPIRATION_MS:900000}
+    issuer: ${JWT_ISSUER:securetrade}

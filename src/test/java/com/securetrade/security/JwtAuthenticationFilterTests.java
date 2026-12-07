@@ -325,7 +325,10 @@ class JwtAuthenticationFilterTests {
         filter.doFilter(request, response, filterChain);
 
         assertEquals(HttpServletResponse.SC_UNAUTHORIZED, response.getStatus());
+        assertEquals("application/json;charset=UTF-8", response.getContentType());
         String responseContent = response.getContentAsString();
+        assertTrue(responseContent.contains("\"status\":401"));
+        assertTrue(responseContent.contains("\"message\":\"Authentication failed\""));
         assertFalse(responseContent.contains("Malformed JWT"));
         assertFalse(responseContent.contains("RuntimeException"));
         assertFalse(responseContent.contains("corrupted.token"));

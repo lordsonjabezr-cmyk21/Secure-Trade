@@ -63,6 +63,8 @@ class JwtServiceTests {
         assertTrue(jwtService.isTokenValid(token));
         assertEquals(TEST_USER_ID, jwtService.extractUserId(token));
         assertEquals("USER", jwtService.extractRole(token));
+        assertNotNull(jwtService.extractTokenId(token));
+        assertFalse(jwtService.extractTokenId(token).isBlank());
     }
 
     @Test
@@ -190,6 +192,8 @@ class JwtServiceTests {
     @DisplayName("Reject token without expiration claim")
     void shouldRejectTokenWithoutExpiration() {
         String tokenNoExp = Jwts.builder()
+                .id(UUID.randomUUID().toString())
+                .issuer(JwtProperties.DEFAULT_ISSUER)
                 .subject(TEST_USER_ID.toString())
                 .claim("role", "USER")
                 .issuedAt(new Date())
@@ -197,5 +201,57 @@ class JwtServiceTests {
                 .compact();
 
         assertFalse(jwtService.isTokenValid(tokenNoExp));
+    }
+
+    @Test
+    @DisplayName("Reject token with missing or wrong issuer claim")
+    void shouldRejectTokenWithInvalidIssuer() {
+        String tokenNoIssuer = Jwts.builder()
+                .id(UUID.randomUUID().toString())
+                .subject(TEST_USER_ID.toString())
+                .claim("role", "USER")
+                .issuedAt(new Date())
+                .expiration(new Date(System.currentTimeMillis() + 900000))
+                .signWith(signingKey, Jwts.SIG.HS256)
+                .compact();
+
+        String tokenWrongIssuer = Jwts.builder()
+                .id(UUID.randomUUID().toString())
+                .issuer("untrusted-issuer")
+                .subject(TEST_USER_ID.toString())
+                .claim("role", "USER")
+                .issuedAt(new Date())
+                .expiration(new Date(System.currentTimeMillis() + 900000))
+                .signWith(signingKey, Jwts.SIG.HS256)
+                .compact();
+
+        assertFalse(jwtService.isTokenValid(tokenNoIssuer));
+        assertFalse(jwtService.isTokenValid(tokenWrongIssuer));
+    }
+
+    @Test
+    @DisplayName("Reject token without jti claim")
+    void shouldRejectTokenWithoutJti() {
+        String tokenNoJti = Jwts.builder()
+                .issuer(JwtProperties.DEFAULT_ISSUER)
+                .subject(TEST_USER_ID.toString())
+                .claim("role", "USER")
+                .issuedAt(new Date())
+                .expiration(new Date(System.currentTimeMillis() + 900000))
+                .signWith(signingKey, Jwts.SIG.HS256)
+                .compact();
+
+        assertFalse(jwtService.isTokenValid(tokenNoJti));
+    }
+
+    @Test
+    @DisplayName("Reject non-positive or excessive JWT expiration configuration")
+    void shouldRejectOutOfBoundsExpiration() {
+        assertThrows(IllegalArgumentException.class, () ->
+                new JwtService(new JwtProperties(secret, 0)));
+        assertThrows(IllegalArgumentException.class, () ->
+                new JwtService(new JwtProperties(secret, -1000)));
+        assertThrows(IllegalArgumentException.class, () ->
+                new JwtService(new JwtProperties(secret, JwtProperties.MAX_EXPIRATION_MS + 1)));
     }
 }

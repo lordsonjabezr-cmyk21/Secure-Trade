@@ -23,7 +23,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
@@ -108,7 +107,7 @@ class AuthenticationIntegrationTests {
         User user = new User(email, passwordHash, "Test User");
         user.changeStatus(status);
         if (role != UserRole.USER) {
-            ReflectionTestUtils.setField(user, "role", role);
+            user.changeRole(role);
         }
         return userRepository.saveAndFlush(user);
     }
@@ -177,6 +176,9 @@ class AuthenticationIntegrationTests {
                 .getPayload();
 
         assertEquals(user.getId().toString(), claims.getSubject());
+        assertEquals(JwtProperties.DEFAULT_ISSUER, claims.getIssuer());
+        assertNotNull(claims.getId());
+        assertFalse(claims.getId().isBlank());
         assertEquals("USER", claims.get("role", String.class));
         assertEquals(user.getId(), jwtService.extractUserId(accessToken));
         assertEquals("USER", jwtService.extractRole(accessToken));
