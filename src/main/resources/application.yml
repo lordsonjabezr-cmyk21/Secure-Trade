@@ -39,3 +39,5 @@ securetrade:
     secret: ${JWT_SECRET}
     expiration-ms: ${JWT_EXPIRATION_MS:900000}
     issuer: ${JWT_ISSUER:securetrade}
+  trading:
+    fee-bps: ${TRADING_FEE_BPS:10}

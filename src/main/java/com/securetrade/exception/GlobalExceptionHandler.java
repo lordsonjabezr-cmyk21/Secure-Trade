@@ -7,6 +7,9 @@ import com.securetrade.common.exception.DuplicateAssetException;
 import com.securetrade.common.exception.DuplicateTransactionException;
 import com.securetrade.common.exception.InsufficientFundsException;
 import com.securetrade.common.exception.InvalidAmountException;
+import com.securetrade.common.exception.InvalidOrderStateException;
+import com.securetrade.common.exception.OrderNotFoundException;
+import com.securetrade.common.exception.UserNotFoundException;
 import com.securetrade.common.exception.WalletNotFoundException;
 import com.securetrade.identity.service.EmailAlreadyRegisteredException;
 import com.securetrade.identity.service.InvalidCredentialsException;
@@ -281,6 +284,42 @@ public class GlobalExceptionHandler {
         return buildResponse(
                 HttpStatus.UNPROCESSABLE_CONTENT,
                 "Asset is inactive and cannot be used for trading",
+                request
+        );
+    }
+
+    @ExceptionHandler(OrderNotFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleOrderNotFound(
+            OrderNotFoundException exception,
+            HttpServletRequest request) {
+
+        return buildResponse(
+                HttpStatus.NOT_FOUND,
+                "Order not found",
+                request
+        );
+    }
+
+    @ExceptionHandler(UserNotFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleUserNotFound(
+            UserNotFoundException exception,
+            HttpServletRequest request) {
+
+        return buildResponse(
+                HttpStatus.NOT_FOUND,
+                "User not found",
+                request
+        );
+    }
+
+    @ExceptionHandler(InvalidOrderStateException.class)
+    public ResponseEntity<ApiErrorResponse> handleInvalidOrderState(
+            InvalidOrderStateException exception,
+            HttpServletRequest request) {
+
+        return buildResponse(
+                HttpStatus.CONFLICT,
+                sanitizeMessage(exception.getMessage(), "Order cannot be modified in its current state"),
                 request
         );
     }

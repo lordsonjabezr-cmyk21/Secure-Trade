@@ -1,6 +1,7 @@
 package com.securetrade.wallet.api;
 
 import com.securetrade.common.response.PagedResponse;
+import com.securetrade.common.util.IdempotencyUtils;
 import com.securetrade.security.UserPrincipal;
 import com.securetrade.wallet.api.dto.DepositRequest;
 import com.securetrade.wallet.api.dto.WalletOperationResponse;
@@ -47,7 +48,7 @@ public class WalletController {
             @RequestHeader(value = "Idempotency-Key", required = false) String headerIdempotencyKey,
             @Valid @RequestBody DepositRequest request
     ) {
-        String idempotencyKey = resolveIdempotencyKey(headerIdempotencyKey, request.idempotencyKey());
+        String idempotencyKey = IdempotencyUtils.resolveKey(headerIdempotencyKey, request.idempotencyKey());
         WalletOperationResponse response = walletService.deposit(
                 principal.getId(),
                 currency,
@@ -65,7 +66,7 @@ public class WalletController {
             @RequestHeader(value = "Idempotency-Key", required = false) String headerIdempotencyKey,
             @Valid @RequestBody WithdrawRequest request
     ) {
-        String idempotencyKey = resolveIdempotencyKey(headerIdempotencyKey, request.idempotencyKey());
+        String idempotencyKey = IdempotencyUtils.resolveKey(headerIdempotencyKey, request.idempotencyKey());
         WalletOperationResponse response = walletService.withdraw(
                 principal.getId(),
                 currency,
@@ -86,20 +87,5 @@ public class WalletController {
         return ResponseEntity.ok(
                 walletService.getTransactions(principal.getId(), currency, page, size)
         );
-    }
-
-    private String resolveIdempotencyKey(String headerKey, String bodyKey) {
-        String normalizedHeader = (headerKey == null || headerKey.isBlank()) ? null : headerKey.trim();
-        String normalizedBody = (bodyKey == null || bodyKey.isBlank()) ? null : bodyKey.trim();
-
-        if (normalizedHeader != null && normalizedBody != null && !normalizedHeader.equals(normalizedBody)) {
-            throw new IllegalArgumentException("Idempotency key mismatch between header and request body");
-        }
-
-        String resolved = normalizedBody != null ? normalizedBody : normalizedHeader;
-        if (resolved == null) {
-            throw new IllegalArgumentException("Idempotency key is required");
-        }
-        return resolved;
     }
 }
