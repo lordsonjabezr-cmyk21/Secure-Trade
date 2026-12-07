@@ -4,6 +4,7 @@ import com.securetrade.identity.api.RegisterRequest;
 import com.securetrade.identity.api.RegisterResponse;
 import com.securetrade.identity.domain.User;
 import com.securetrade.identity.repository.UserRepository;
+import com.securetrade.wallet.service.WalletService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -17,12 +18,15 @@ public class RegistrationService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final WalletService walletService;
 
     public RegistrationService(
             UserRepository userRepository,
-            PasswordEncoder passwordEncoder) {
+            PasswordEncoder passwordEncoder,
+            WalletService walletService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
+        this.walletService = walletService;
     }
 
     @Transactional
@@ -53,6 +57,7 @@ public class RegistrationService {
 
         try {
             User savedUser = userRepository.saveAndFlush(user);
+            walletService.provisionDefaultWallet(savedUser);
 
             return new RegisterResponse(
                     savedUser.getId(),

@@ -5,6 +5,7 @@ import com.securetrade.identity.domain.User;
 import com.securetrade.identity.domain.UserRole;
 import com.securetrade.identity.domain.UserStatus;
 import com.securetrade.identity.repository.UserRepository;
+import com.securetrade.support.AbstractPostgresIntegrationTest;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,7 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @Transactional
 @Import(SecurityIntegrationTests.TestControllerConfig.class)
-class SecurityIntegrationTests {
+class SecurityIntegrationTests extends AbstractPostgresIntegrationTest {
 
     @TestConfiguration
     static class TestControllerConfig {

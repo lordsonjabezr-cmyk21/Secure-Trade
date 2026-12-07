@@ -1,6 +1,10 @@
 package com.securetrade.exception;
 
 import com.securetrade.api.dto.ApiErrorResponse;
+import com.securetrade.common.exception.DuplicateTransactionException;
+import com.securetrade.common.exception.InsufficientFundsException;
+import com.securetrade.common.exception.InvalidAmountException;
+import com.securetrade.common.exception.WalletNotFoundException;
 import com.securetrade.identity.service.EmailAlreadyRegisteredException;
 import com.securetrade.identity.service.InvalidCredentialsException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -190,6 +194,54 @@ public class GlobalExceptionHandler {
         return buildResponse(
                 HttpStatus.CONFLICT,
                 "An account with this email already exists",
+                request
+        );
+    }
+
+    @ExceptionHandler(WalletNotFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleWalletNotFound(
+            WalletNotFoundException exception,
+            HttpServletRequest request) {
+
+        return buildResponse(
+                HttpStatus.NOT_FOUND,
+                "Wallet not found",
+                request
+        );
+    }
+
+    @ExceptionHandler(InvalidAmountException.class)
+    public ResponseEntity<ApiErrorResponse> handleInvalidAmount(
+            InvalidAmountException exception,
+            HttpServletRequest request) {
+
+        return buildResponse(
+                HttpStatus.BAD_REQUEST,
+                sanitizeMessage(exception.getMessage(), "Invalid monetary amount"),
+                request
+        );
+    }
+
+    @ExceptionHandler(InsufficientFundsException.class)
+    public ResponseEntity<ApiErrorResponse> handleInsufficientFunds(
+            InsufficientFundsException exception,
+            HttpServletRequest request) {
+
+        return buildResponse(
+                HttpStatus.UNPROCESSABLE_CONTENT,
+                sanitizeMessage(exception.getMessage(), "Insufficient funds"),
+                request
+        );
+    }
+
+    @ExceptionHandler(DuplicateTransactionException.class)
+    public ResponseEntity<ApiErrorResponse> handleDuplicateTransaction(
+            DuplicateTransactionException exception,
+            HttpServletRequest request) {
+
+        return buildResponse(
+                HttpStatus.CONFLICT,
+                "Idempotency key conflict",
                 request
         );
     }

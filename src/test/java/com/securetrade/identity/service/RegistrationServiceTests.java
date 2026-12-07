@@ -6,6 +6,7 @@ import com.securetrade.identity.domain.User;
 import com.securetrade.identity.domain.UserRole;
 import com.securetrade.identity.domain.UserStatus;
 import com.securetrade.identity.repository.UserRepository;
+import com.securetrade.wallet.service.WalletService;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -24,13 +25,15 @@ class RegistrationServiceTests {
 
     private UserRepository userRepository;
     private PasswordEncoder passwordEncoder;
+    private WalletService walletService;
     private RegistrationService registrationService;
 
     @BeforeEach
     void setUp() {
         userRepository = mock(UserRepository.class);
         passwordEncoder = mock(PasswordEncoder.class);
-        registrationService = new RegistrationService(userRepository, passwordEncoder);
+        walletService = mock(WalletService.class);
+        registrationService = new RegistrationService(userRepository, passwordEncoder, walletService);
     }
 
     @Test
@@ -52,6 +55,7 @@ class RegistrationServiceTests {
         assertEquals(UserStatus.ACTIVE.name(), response.status());
 
         verify(userRepository).saveAndFlush(any(User.class));
+        verify(walletService).provisionDefaultWallet(savedUser);
     }
 
     @Test
@@ -63,6 +67,7 @@ class RegistrationServiceTests {
 
         assertThrows(EmailAlreadyRegisteredException.class, () -> registrationService.register(request));
         verify(userRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(walletService);
     }
 
     @Test

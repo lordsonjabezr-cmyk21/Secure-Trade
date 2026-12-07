@@ -2,6 +2,7 @@ package com.securetrade.identity.api;
 
 import com.securetrade.identity.domain.User;
 import com.securetrade.identity.repository.UserRepository;
+import com.securetrade.support.AbstractPostgresIntegrationTest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,7 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
-class RegistrationIntegrationTests {
+class RegistrationIntegrationTests extends AbstractPostgresIntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;

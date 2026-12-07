@@ -7,6 +7,7 @@ import com.securetrade.identity.domain.UserStatus;
 import com.securetrade.identity.repository.UserRepository;
 import com.securetrade.security.JwtService;
 import com.securetrade.security.UserPrincipal;
+import com.securetrade.support.AbstractPostgresIntegrationTest;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -48,7 +49,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @Transactional
 @Import(AuthenticationIntegrationTests.TestControllerConfig.class)
-class AuthenticationIntegrationTests {
+class AuthenticationIntegrationTests extends AbstractPostgresIntegrationTest {
 
     @TestConfiguration
     static class TestControllerConfig {
